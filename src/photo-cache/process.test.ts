@@ -145,12 +145,12 @@ describe('processImage', () => {
       const { data, info } = await sharp(outputPath)
         .raw()
         .toBuffer({ resolveWithObject: true })
-      const pixelAt = (x: number, y: number): number[] => {
-        const offset = (y * info.width + x) * info.channels
+      const pixelAt = (y: number): number[] => {
+        const offset = (y * info.width + 10) * info.channels
         return [data[offset], data[offset + 1], data[offset + 2]]
       }
-      const [topR, topG, topB] = pixelAt(10, 5)
-      const [bottomR, bottomG, bottomB] = pixelAt(10, 35)
+      const [topR, topG, topB] = pixelAt(5)
+      const [bottomR, bottomG, bottomB] = pixelAt(35)
 
       expect(topR).toBeGreaterThan(200)
       expect(topG).toBeLessThan(50)

@@ -97,8 +97,10 @@ function isManifestEntry(value: unknown): value is ManifestEntry {
  * @returns true if value is a well-formed Manifest
  */
 export function isValidManifest(value: unknown): value is Manifest {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return false
-  }
-  return Object.values(value).every((entry) => isManifestEntry(entry))
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((entry) => isManifestEntry(entry))
+  )
 }
