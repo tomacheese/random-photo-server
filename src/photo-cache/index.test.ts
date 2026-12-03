@@ -474,14 +474,14 @@ describe('PhotoCache periodic rescan', () => {
       saveManifest: () => Promise<void>
     }
     const save = saveManifest.bind(cache)
-    const writeFile = vi
-      .spyOn(fs, 'writeFile')
+    const rename = vi
+      .spyOn(fs, 'rename')
       .mockRejectedValueOnce(new Error('disk full'))
 
     await expect(save()).rejects.toThrow('disk full')
     await expect(save()).resolves.toBeUndefined()
 
-    expect(writeFile).toHaveBeenCalledTimes(2)
+    expect(rename).toHaveBeenCalledTimes(2)
     expect(Object.keys(await readManifest())).toEqual(['a.png'])
   })
 

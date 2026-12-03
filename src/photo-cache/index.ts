@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { promises as fs, Stats } from 'node:fs'
 import path from 'node:path'
-import { Logger } from '@book000/node-utils'
+import { Logger, writeJsonAtomic } from '@book000/node-utils'
 import chokidar, { FSWatcher } from 'chokidar'
 import {
   computeSourceHash,
@@ -507,9 +507,7 @@ export class PhotoCache {
       return
     }
     this.saveRequested = false
-    const tmpPath = `${this.manifestPath}.tmp`
-    await fs.writeFile(tmpPath, JSON.stringify(this.manifest, null, 2))
-    await fs.rename(tmpPath, this.manifestPath)
+    await writeJsonAtomic(this.manifestPath, this.manifest, { indent: 2 })
   }
 
   private async scanPhotosDir(): Promise<SourceFile[]> {
