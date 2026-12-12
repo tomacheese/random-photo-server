@@ -20,6 +20,8 @@ const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp'])
 export interface CachedEntry {
   relPath: string
   cacheFileName: string
+  /** Change-detection hash derived from the source file; a new value means the cached image was regenerated */
+  hash: string
   format: PhotoFormat
   width: number
   height: number
@@ -293,6 +295,7 @@ export class PhotoCache {
       ([relPath, entry]) => ({
         relPath,
         cacheFileName: entry.cacheFileName,
+        hash: entry.hash,
         format: entry.format,
         width: entry.width,
         height: entry.height,

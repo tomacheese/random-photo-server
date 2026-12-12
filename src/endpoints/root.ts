@@ -66,9 +66,8 @@ export class RootRouter extends BaseRouter {
     _request: FastifyRequest,
     reply: FastifyReply
   ): Promise<void> {
-    await reply.send({
-      ready: this.photoCache.isReady(),
-      count: this.photoCache.getCount(),
-    })
+    const ready = this.photoCache.isReady()
+    const count = this.photoCache.getCount()
+    await reply.code(ready && count > 0 ? 200 : 503).send({ ready, count })
   }
 }

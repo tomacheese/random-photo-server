@@ -67,3 +67,36 @@ describe('parseRescanIntervalSec', () => {
     }
   )
 })
+
+describe.each([
+  ['parseMaxEdgePx', 'MAX_EDGE_PX', 1, 65_535],
+  ['parseJpegQuality', 'JPEG_QUALITY', 1, 100],
+  ['parseApiPort', 'API_PORT', 1, 65_535],
+  ['parseDedupeWindowSec', 'DEDUPE_WINDOW_SEC', 0, 9_007_199_254_740],
+] as const)('%s', (functionName, variableName, min, max) => {
+  it.each([min, max])('accepts the boundary value %d', async (expected) => {
+    const environments = await import('./environments.js')
+
+    expect(environments[functionName](String(expected))).toBe(expected)
+  })
+
+  it.each([
+    String(min - 1),
+    String(max + 1),
+    '',
+    'abc',
+    '1.5',
+    '-1',
+    '010',
+    '+5',
+    ' 5',
+  ])('rejects "%s" with a descriptive error', async (value) => {
+    const environments = await import('./environments.js')
+
+    expect(() => environments[functionName](value)).toThrow(
+      new Error(
+        `Invalid ${variableName}: "${value}" (must be an integer between ${min} and ${max})`
+      )
+    )
+  })
+})

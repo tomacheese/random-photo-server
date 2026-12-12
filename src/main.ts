@@ -1,8 +1,16 @@
 import { Logger } from '@book000/node-utils'
-import { ENV, parseRescanIntervalSec } from './environments.js'
+import {
+  ENV,
+  parseApiPort,
+  parseDedupeWindowSec,
+  parseJpegQuality,
+  parseMaxEdgePx,
+  parseRescanIntervalSec,
+} from './environments.js'
 import { PhotoCache } from './photo-cache/index.js'
 import { PhotoSelector } from './photo-selector.js'
 import { buildApp } from './server.js'
+import { createShutdownHandler } from './shutdown.js'
 
 async function main() {
   if (ENV.OUTPUT_FORMAT !== 'jpeg') {
@@ -26,6 +34,10 @@ async function main() {
   }
 
   const rescanIntervalSeconds = parseRescanIntervalSec(ENV.RESCAN_INTERVAL_SEC)
+  const maxEdgePx = parseMaxEdgePx(ENV.MAX_EDGE_PX)
+  const jpegQuality = parseJpegQuality(ENV.JPEG_QUALITY)
+  const port = parseApiPort(ENV.API_PORT)
+  const dedupeWindowSeconds = parseDedupeWindowSec(ENV.DEDUPE_WINDOW_SEC)
 
   const logger = Logger.configure('main')
 
@@ -33,8 +45,8 @@ async function main() {
     rescanIntervalMs: rescanIntervalSeconds * 1000,
     photosDir: ENV.PHOTOS_DIR,
     cacheDir: ENV.CACHE_DIR,
-    maxEdgePx: Number.parseInt(ENV.MAX_EDGE_PX, 10),
-    jpegQuality: Number.parseInt(ENV.JPEG_QUALITY, 10),
+    maxEdgePx,
+    jpegQuality,
   })
 
   logger.info('🔄 Running initial photo scan')
@@ -43,12 +55,25 @@ async function main() {
   logger.info('👀 Watching photos directory for changes')
 
   const photoSelector = new PhotoSelector({
-    dedupeWindowMs: Number.parseInt(ENV.DEDUPE_WINDOW_SEC, 10) * 1000,
+    dedupeWindowMs: dedupeWindowSeconds * 1000,
   })
 
   const app = await buildApp(photoCache, photoSelector, bucketWidthSeconds)
   const host = ENV.API_HOST
-  const port = Number.parseInt(ENV.API_PORT, 10)
+
+  // Keep the handler registered: node is PID 1 in the container, so after a
+  // `once` listener is removed a repeated signal would be silently ignored
+  const shutdown = createShutdownHandler({
+    app,
+    photoCache,
+    // eslint-disable-next-line unicorn/no-process-exit
+    exit: (code) => process.exit(code),
+    timeoutMs: 8000,
+    logger,
+  })
+  process.on('SIGTERM', shutdown)
+  process.on('SIGINT', shutdown)
+
   app.listen({ host, port }, (error, address) => {
     if (error) {
       logger.error('❌ Fastify.listen error', error)

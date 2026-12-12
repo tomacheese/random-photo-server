@@ -52,6 +52,7 @@ describe('RootRouter', () => {
         {
           relPath: 'a.png',
           cacheFileName: 'photo.jpg',
+          hash: 'hash-1',
           format: 'jpeg',
           width: 800,
           height: 600,
@@ -102,6 +103,34 @@ describe('RootRouter', () => {
     expect(response.statusCode).toBe(503)
   })
 
+  it('returns 503 with the unchanged body on GET /health when the cache is not ready', async () => {
+    const photoCache = new FakePhotoCache(cacheDir, [], false)
+    const photoSelector = new PhotoSelector({ dedupeWindowMs: 60_000 })
+
+    app = fastify()
+    await new RootRouter(app, photoCache, photoSelector).init()
+    await app.ready()
+
+    const response = await app.inject({ method: 'GET', url: '/health' })
+
+    expect(response.statusCode).toBe(503)
+    expect(response.json()).toEqual({ ready: false, count: 0 })
+  })
+
+  it('returns 503 on GET /health when the cache is ready but has no photos', async () => {
+    const photoCache = new FakePhotoCache(cacheDir, [], true)
+    const photoSelector = new PhotoSelector({ dedupeWindowMs: 60_000 })
+
+    app = fastify()
+    await new RootRouter(app, photoCache, photoSelector).init()
+    await app.ready()
+
+    const response = await app.inject({ method: 'GET', url: '/health' })
+
+    expect(response.statusCode).toBe(503)
+    expect(response.json()).toEqual({ ready: true, count: 0 })
+  })
+
   it('reports readiness and count on GET /health', async () => {
     const photoCache = new FakePhotoCache(
       cacheDir,
@@ -109,6 +138,7 @@ describe('RootRouter', () => {
         {
           relPath: 'a.png',
           cacheFileName: 'photo.jpg',
+          hash: 'hash-1',
           format: 'jpeg',
           width: 800,
           height: 600,

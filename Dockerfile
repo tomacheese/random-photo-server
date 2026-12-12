@@ -47,4 +47,7 @@ COPY --chmod=755 entrypoint.sh ./
 ENV NODE_ENV=production
 ENV API_PORT=80
 
+HEALTHCHECK --interval=30s --timeout=5s --start-period=300s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.API_PORT ?? '80') + '/health', { signal: AbortSignal.timeout(4000) }).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+
 ENTRYPOINT [ "/app/entrypoint.sh" ]
