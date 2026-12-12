@@ -24,6 +24,35 @@ export const ENV = Object.fromEntries(
   ])
 ) as Record<EnvironmentName, string>
 
+/**
+ * Parses an integer environment value written in plain decimal notation.
+ * @param name - Environment variable name, used in the error message
+ * @param value - Raw environment value; no sign, leading zeros, fraction or whitespace
+ * @param min - Smallest accepted value
+ * @param max - Largest accepted value
+ * @returns The parsed integer
+ * @throws If the value is not an integer between min and max
+ */
+function parseIntegerInRange(
+  name: EnvironmentName,
+  value: string,
+  min: number,
+  max: number
+): number {
+  const parsed = Number.parseInt(value, 10)
+  if (
+    !Number.isSafeInteger(parsed) ||
+    parsed < min ||
+    parsed > max ||
+    String(parsed) !== value
+  ) {
+    throw new Error(
+      `Invalid ${name}: "${value}" (must be an integer between ${min} and ${max})`
+    )
+  }
+  return parsed
+}
+
 // setInterval fires about every 1 ms when given more than 2^31-1 ms
 const MAX_RESCAN_INTERVAL_SEC = 2_147_483
 
@@ -34,16 +63,58 @@ const MAX_RESCAN_INTERVAL_SEC = 2_147_483
  * @throws If the value is not an integer between 0 and 2147483
  */
 export function parseRescanIntervalSec(value: string): number {
-  const seconds = Number.parseInt(value, 10)
-  if (
-    !Number.isSafeInteger(seconds) ||
-    seconds < 0 ||
-    seconds > MAX_RESCAN_INTERVAL_SEC ||
-    String(seconds) !== value
-  ) {
-    throw new Error(
-      `Invalid RESCAN_INTERVAL_SEC: "${value}" (must be an integer between 0 and ${MAX_RESCAN_INTERVAL_SEC})`
-    )
-  }
-  return seconds
+  return parseIntegerInRange(
+    'RESCAN_INTERVAL_SEC',
+    value,
+    0,
+    MAX_RESCAN_INTERVAL_SEC
+  )
+}
+
+/**
+ * Validates MAX_EDGE_PX.
+ * @param value - Raw environment value
+ * @returns Maximum long-edge length in pixels (JPEG supports up to 65535)
+ * @throws If the value is not an integer between 1 and 65535
+ */
+export function parseMaxEdgePx(value: string): number {
+  return parseIntegerInRange('MAX_EDGE_PX', value, 1, 65_535)
+}
+
+/**
+ * Validates JPEG_QUALITY.
+ * @param value - Raw environment value
+ * @returns JPEG quality
+ * @throws If the value is not an integer between 1 and 100
+ */
+export function parseJpegQuality(value: string): number {
+  return parseIntegerInRange('JPEG_QUALITY', value, 1, 100)
+}
+
+/**
+ * Validates API_PORT.
+ * @param value - Raw environment value
+ * @returns TCP port to listen on
+ * @throws If the value is not an integer between 1 and 65535
+ */
+export function parseApiPort(value: string): number {
+  return parseIntegerInRange('API_PORT', value, 1, 65_535)
+}
+
+// DEDUPE_WINDOW_SEC is multiplied by 1000, so keep the product a safe integer
+const MAX_DEDUPE_WINDOW_SEC = Math.floor(Number.MAX_SAFE_INTEGER / 1000)
+
+/**
+ * Validates DEDUPE_WINDOW_SEC.
+ * @param value - Raw environment value
+ * @returns Dedupe window in seconds; 0 disables avoidance of recent photos
+ * @throws If the value is not an integer between 0 and 9007199254740
+ */
+export function parseDedupeWindowSec(value: string): number {
+  return parseIntegerInRange(
+    'DEDUPE_WINDOW_SEC',
+    value,
+    0,
+    MAX_DEDUPE_WINDOW_SEC
+  )
 }

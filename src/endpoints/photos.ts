@@ -3,7 +3,7 @@ import path from 'node:path'
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { BaseRouter } from './index.js'
 import { FilterableOrientation } from './orientation.js'
-import { CONTENT_TYPE_BY_FORMAT } from './photo-response.js'
+import { CONTENT_TYPE_BY_FORMAT, matchesEtag } from './photo-response.js'
 import { PhotoCacheReader } from './root.js'
 import { CachedEntry } from '../photo-cache/index.js'
 import { getPhotoOrientation, PhotoOrientation } from '../photo-orientation.js'
@@ -128,13 +128,18 @@ export class PhotosRouter extends BaseRouter {
       return
     }
 
+    // The hash changes when the cached image is regenerated, so clients can revalidate cheaply
+    const etag = `"${entry.hash}"`
+    reply.header('ETag', etag).header('Cache-Control', 'no-cache')
+    if (matchesEtag(request.headers['if-none-match'], etag)) {
+      await reply.code(304).send()
+      return
+    }
+
     const contentType = CONTENT_TYPE_BY_FORMAT[entry.format]
     const buffer = await fs.readFile(
       path.join(this.photoCache.getCacheDir(), entry.cacheFileName)
     )
-    await reply
-      .header('Content-Type', contentType)
-      .header('Cache-Control', 'no-store')
-      .send(buffer)
+    await reply.header('Content-Type', contentType).send(buffer)
   }
 }

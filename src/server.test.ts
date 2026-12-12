@@ -27,6 +27,7 @@ describe('image route rate limiting', () => {
       {
         relPath: 'portrait.png',
         cacheFileName: 'portrait.jpg',
+        hash: 'hash-1',
         format: 'jpeg',
         width: 600,
         height: 800,
@@ -34,6 +35,7 @@ describe('image route rate limiting', () => {
       {
         relPath: 'landscape.png',
         cacheFileName: 'landscape.jpg',
+        hash: 'hash-1',
         format: 'jpeg',
         width: 800,
         height: 600,

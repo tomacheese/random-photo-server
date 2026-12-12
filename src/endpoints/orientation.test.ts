@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import fastify, { FastifyInstance } from 'fastify'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CachedEntry } from '../photo-cache/index.js'
 import { PhotoSelector } from '../photo-selector.js'
 import { OrientationRouter } from './orientation.js'
@@ -54,6 +54,7 @@ describe('OrientationRouter', () => {
         {
           relPath: 'p.png',
           cacheFileName: 'portrait.jpg',
+          hash: 'hash-1',
           format: 'jpeg',
           width: 900,
           height: 1600,
@@ -61,6 +62,7 @@ describe('OrientationRouter', () => {
         {
           relPath: 'l.png',
           cacheFileName: 'landscape.jpg',
+          hash: 'hash-1',
           format: 'jpeg',
           width: 1600,
           height: 900,
@@ -80,6 +82,7 @@ describe('OrientationRouter', () => {
     const response = await app.inject({ method: 'GET', url: '/portrait' })
 
     expect(response.statusCode).toBe(200)
+    expect(response.headers['cache-control']).toBe('no-store')
     expect(response.rawPayload).toEqual(Buffer.from([1]))
   })
 
@@ -92,6 +95,7 @@ describe('OrientationRouter', () => {
         {
           relPath: 'p.png',
           cacheFileName: 'portrait.jpg',
+          hash: 'hash-1',
           format: 'jpeg',
           width: 900,
           height: 1600,
@@ -99,6 +103,7 @@ describe('OrientationRouter', () => {
         {
           relPath: 'l.png',
           cacheFileName: 'landscape.jpg',
+          hash: 'hash-1',
           format: 'jpeg',
           width: 1600,
           height: 900,
@@ -128,6 +133,7 @@ describe('OrientationRouter', () => {
         {
           relPath: 's.png',
           cacheFileName: 'square.jpg',
+          hash: 'hash-1',
           format: 'jpeg',
           width: 1000,
           height: 1000,
@@ -176,6 +182,7 @@ describe('OrientationRouter', () => {
         {
           relPath: 'a.png',
           cacheFileName: 'landscape-a.jpg',
+          hash: 'hash-1',
           format: 'jpeg',
           width: 1600,
           height: 900,
@@ -183,6 +190,7 @@ describe('OrientationRouter', () => {
         {
           relPath: 'b.png',
           cacheFileName: 'landscape-b.jpg',
+          hash: 'hash-1',
           format: 'jpeg',
           width: 1600,
           height: 900,
@@ -201,6 +209,58 @@ describe('OrientationRouter', () => {
 
     expect(first.statusCode).toBe(200)
     expect(second.rawPayload).toEqual(first.rawPayload)
+  })
+
+  describe('Cache-Control on GET /landscape/:photoframeId', () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    // 180 s buckets start at multiples of 180 000 ms since the epoch
+    it.each([
+      ['at the start of a bucket', 180_000 * 10, 180],
+      ['in the middle of a bucket', 180_000 * 10 + 90_500, 89],
+      ['in the last second of a bucket', 180_000 * 11 - 1, 0],
+    ])(
+      'expires the response at the bucket end %s',
+      async (_name, nowMs, maxAge) => {
+        await fs.writeFile(
+          path.join(cacheDir, 'landscape.jpg'),
+          Buffer.from([1])
+        )
+        const photoCache = new FakePhotoCache(
+          cacheDir,
+          [
+            {
+              relPath: 'l.png',
+              cacheFileName: 'landscape.jpg',
+              hash: 'hash-1',
+              format: 'jpeg',
+              width: 1600,
+              height: 900,
+            },
+          ],
+          true
+        )
+        const photoSelector = new PhotoSelector({ dedupeWindowMs: 60_000 })
+
+        app = fastify()
+        await new OrientationRouter(app, photoCache, photoSelector, 180).init()
+        await app.ready()
+        vi.useFakeTimers({ toFake: ['Date'] })
+        vi.setSystemTime(nowMs)
+
+        const response = await app.inject({
+          method: 'GET',
+          url: '/landscape/0',
+        })
+
+        expect(response.statusCode).toBe(200)
+        expect(response.headers['cache-control']).toBe(
+          `public, max-age=${maxAge}`
+        )
+      }
+    )
   })
 
   it('returns 400 on GET /landscape/:photoframeId when photoframeId is not a non-negative integer', async () => {
@@ -236,6 +296,7 @@ describe('OrientationRouter', () => {
         {
           relPath: 's.png',
           cacheFileName: 'square.jpg',
+          hash: 'hash-1',
           format: 'jpeg',
           width: 1000,
           height: 1000,

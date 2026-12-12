@@ -29,7 +29,8 @@ docker compose up --build
 
 - `src/main.ts`: entry point. Validates environment variables, initializes and watches `PhotoCache`, creates `PhotoSelector`, starts the Fastify server.
 - `src/server.ts`: `buildApp`, which builds the Fastify app (CORS, rate limit, routers).
-- `src/environments.ts`: the `ENV` object and `parseRescanIntervalSec`.
+- `src/environments.ts`: the `ENV` object and the strict integer parsers (`parseRescanIntervalSec`, `parseMaxEdgePx`, `parseJpegQuality`, `parseApiPort`, `parseDedupeWindowSec`).
+- `src/shutdown.ts`: `createShutdownHandler`, the SIGTERM/SIGINT handler (closes the server, then `PhotoCache`, then exits; forces exit code 1 after a timeout).
 - `src/photo-cache/manifest.ts`: pure functions diffing a `photos/` scan against `cache/manifest.json`.
 - `src/photo-cache/process.ts`: resize and compression with `sharp`.
 - `src/photo-cache/index.ts`: `PhotoCache`. Builds the cache, watches `photos/` and `cache/` with `chokidar`, and rescans `photos/` periodically (`rescanIntervalMs`) for network mounts where watch events never arrive. Startup and periodic reconciliation also regenerate cache files that are missing from `cache/`.
@@ -57,6 +58,9 @@ docker compose up --build
 - `OUTPUT_FORMAT` supports only `jpeg`. Any other value must stop startup with an error, not be silently ignored.
 - `BUCKET_WIDTH_SEC` (default `180`) must be a positive integer that divides `86400`. Otherwise stop startup with an error. The Unity client assumes bucket boundaries fall at the same wall-clock instants every day.
 - `RESCAN_INTERVAL_SEC` (default `300`) must be an integer from `0` to `2147483` in plain decimal notation (no sign, leading zeros or fraction); `0` disables periodic rescans. Otherwise stop startup with an error. Validation lives in `parseRescanIntervalSec` (`src/environments.ts`) and is called from `src/main.ts`.
+- `MAX_EDGE_PX` (1 to 65535), `JPEG_QUALITY` (1 to 100), `API_PORT` (1 to 65535) and `DEDUPE_WINDOW_SEC` (0 to 9007199254740) must be integers in plain decimal notation, validated in `src/environments.ts` and called from `src/main.ts`. Otherwise stop startup with an error naming the variable.
+- `GET /health` returns `503` while `PhotoCache` is not ready or holds no photos, and the `Dockerfile` `HEALTHCHECK` relies on it. Keep the JSON body unchanged.
+- Random endpoints (`/`, `/portrait`, `/landscape`) must stay `Cache-Control: no-store`. Deterministic endpoints may be cached only until the end of the current bucket.
 - Do not hard-code secrets such as API keys or passwords; read them via `ENV`. Never commit files containing secrets.
 - `photos/`, `cache/` and `data/` are gitignored. Never commit real photos or generated cache files.
 

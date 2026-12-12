@@ -205,6 +205,7 @@ describe('PhotoCache', () => {
       {
         relPath: 'a.png',
         cacheFileName: entry.cacheFileName,
+        hash: expect.stringMatching(/^\d+-\d+-o1$/) as string,
         format: 'jpeg',
         width: 400,
         height: 300,
@@ -307,6 +308,7 @@ describe('PhotoCache', () => {
         {
           relPath: 'a.png',
           cacheFileName,
+          hash: expect.stringMatching(/^\d+-\d+-o1$/) as string,
           format: 'jpeg',
           width: 400,
           height: 300,

@@ -45,7 +45,7 @@ describe('PhotosRouter', () => {
   })
 
   describe('GET /photos/:id', () => {
-    it('returns the image bytes with a no-store cache header for an existing id', async () => {
+    it('returns the image bytes with an ETag and a revalidate-always cache header for an existing id', async () => {
       await fs.writeFile(
         path.join(cacheDir, 'photo.jpg'),
         Buffer.from([1, 2, 3])
@@ -56,6 +56,7 @@ describe('PhotosRouter', () => {
           {
             relPath: 'a.png',
             cacheFileName: 'photo.jpg',
+            hash: 'hash-1',
             format: 'jpeg',
             width: 800,
             height: 600,
@@ -75,7 +76,83 @@ describe('PhotosRouter', () => {
 
       expect(response.statusCode).toBe(200)
       expect(response.headers['content-type']).toBe('image/jpeg')
-      expect(response.headers['cache-control']).toBe('no-store')
+      expect(response.headers['cache-control']).toBe('no-cache')
+      expect(response.headers.etag).toBe('"hash-1"')
+      expect(response.rawPayload).toEqual(Buffer.from([1, 2, 3]))
+    })
+
+    it.each([
+      ['a plain tag', '"hash-1"'],
+      ['a weak tag', 'W/"hash-1"'],
+      ['a list containing the tag', '"other", "hash-1"'],
+      ['a wildcard', '*'],
+    ])(
+      'returns 304 without a body when If-None-Match is %s',
+      async (_name, ifNoneMatch) => {
+        const photoCache = new FakePhotoCache(
+          cacheDir,
+          [
+            {
+              relPath: 'a.png',
+              cacheFileName: 'missing-on-disk.jpg',
+              hash: 'hash-1',
+              format: 'jpeg',
+              width: 800,
+              height: 600,
+            },
+          ],
+          true
+        )
+
+        app = fastify()
+        await new PhotosRouter(app, photoCache).init()
+        await app.ready()
+
+        const response = await app.inject({
+          method: 'GET',
+          url: '/photos/missing-on-disk.jpg',
+          headers: { 'if-none-match': ifNoneMatch },
+        })
+
+        expect(response.statusCode).toBe(304)
+        expect(response.headers.etag).toBe('"hash-1"')
+        expect(response.headers['cache-control']).toBe('no-cache')
+        expect(response.rawPayload).toEqual(Buffer.alloc(0))
+      }
+    )
+
+    it('returns the image when If-None-Match does not match the current ETag', async () => {
+      await fs.writeFile(
+        path.join(cacheDir, 'photo.jpg'),
+        Buffer.from([1, 2, 3])
+      )
+      const photoCache = new FakePhotoCache(
+        cacheDir,
+        [
+          {
+            relPath: 'a.png',
+            cacheFileName: 'photo.jpg',
+            hash: 'hash-2',
+            format: 'jpeg',
+            width: 800,
+            height: 600,
+          },
+        ],
+        true
+      )
+
+      app = fastify()
+      await new PhotosRouter(app, photoCache).init()
+      await app.ready()
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/photos/photo.jpg',
+        headers: { 'if-none-match': '"hash-1"' },
+      })
+
+      expect(response.statusCode).toBe(200)
+      expect(response.headers.etag).toBe('"hash-2"')
       expect(response.rawPayload).toEqual(Buffer.from([1, 2, 3]))
     })
 
@@ -118,6 +195,7 @@ describe('PhotosRouter', () => {
           {
             relPath: 'p.png',
             cacheFileName: 'portrait.jpg',
+            hash: 'hash-1',
             format: 'jpeg',
             width: 900,
             height: 1600,
@@ -125,6 +203,7 @@ describe('PhotosRouter', () => {
           {
             relPath: 'l.png',
             cacheFileName: 'landscape.jpg',
+            hash: 'hash-1',
             format: 'jpeg',
             width: 1600,
             height: 900,
@@ -152,6 +231,7 @@ describe('PhotosRouter', () => {
           {
             relPath: 'p.png',
             cacheFileName: 'portrait.jpg',
+            hash: 'hash-1',
             format: 'jpeg',
             width: 900,
             height: 1600,
@@ -159,6 +239,7 @@ describe('PhotosRouter', () => {
           {
             relPath: 'l.png',
             cacheFileName: 'landscape.jpg',
+            hash: 'hash-1',
             format: 'jpeg',
             width: 1600,
             height: 900,
