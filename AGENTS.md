@@ -16,9 +16,9 @@ Use pnpm (enforced by `preinstall`). The Node.js version is in `.node-version`.
 
 ```bash
 pnpm install
-pnpm dev          # tsx watch ./src/main.ts
-pnpm start        # tsx ./src/main.ts
-pnpm build        # tsc emit to dist/ (not used at runtime; the app runs src via tsx)
+pnpm dev          # tsx watch ./src/main.ts (tsx is a devDependency, development only)
+pnpm start        # node dist/main.js (run pnpm build first)
+pnpm build        # tsc -p tsconfig.build.json: emits only runtime .js (no tests, declarations or source maps) to dist/
 pnpm test         # vitest run
 pnpm lint         # prettier --check, eslint, tsc
 pnpm fix          # prettier --write, eslint --fix
@@ -37,12 +37,14 @@ docker compose up --build
 - `src/photo-orientation.ts`: `getPhotoOrientation` (`portrait` / `landscape` / `square`).
 - `src/deterministic-selector.ts`: `getBucketIndex` / `pickDeterministic` for time-bucketed deterministic selection.
 - `src/endpoints/`: `BaseRouter` (`index.ts`), `RootRouter` (`/`, `/health`), `OrientationRouter` (`/portrait`, `/landscape` and the `:photoframeId` variants), `PhotosRouter` (`/photos`, `/photos/:id`), and shared response helpers in `photo-response.ts`.
+- `Dockerfile` / `entrypoint.sh` / `tsconfig.build.json`: the multi-stage image (pnpm / base / prod-deps / builder / runner) compiles TypeScript in the builder stage, and the runner runs `/app/entrypoint.sh`, which does `exec node dist/main.js` with production dependencies only.
 
 ## Conventions
 
 - Add endpoints by extending `BaseRouter`.
 - Routers depend on `PhotoCache` through the `PhotoCacheReader` interface (`src/endpoints/root.ts`) so tests can pass a fake.
 - Read environment variables only through the `ENV` object in `src/environments.ts`.
+- Keep the pnpm version in the Dockerfile `FROM ghcr.io/pnpm/pnpm:<version>-alpine` equal to `packageManager` in `package.json` (enforced by `src/dockerfile-pnpm.test.ts`; bump both together). The runner start path must never use pnpm or tsx.
 - Commits follow Conventional Commits; branches follow Conventional Branch (`feat/`, `fix/`, ...).
 - Do not add commits to Renovate-created PRs.
 - Document exported functions, interfaces and classes with JSDoc.
